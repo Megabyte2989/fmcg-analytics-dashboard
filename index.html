@@ -174,7 +174,7 @@ const SKU_NAMES = {
 const skus = [];
 BRANDS.forEach(b=>{
   SKU_NAMES[b].forEach((name,i)=>{
-    skus.push({brand:b,name,weight:.9+ rnd()*1.3, margin:.18+rnd()*0.16});
+    skus.push({brand:b,name,weight:.9+ rnd()*1.3, margin:.18+rnd()*0.16, share:.6+rnd()*.9});
   });
 });
 
@@ -219,17 +219,18 @@ function renderKpis(data){
   const otd = data.length? sum(data,d=>d.otd)/data.length : 0;
   const cover = data.length? sum(data,d=>d.cover)/data.length : 0;
 
-  // prior period comparison
-  const p=+document.getElementById("period").value, b=document.getElementById("brand").value, c=document.getElementById("channel").value;
-  const prev = rows.filter(r=> (b==="all"||r.brand===b) && (c==="all"||r.channel===c) && r.month>=12-2*p && r.month<12-p);
-  const prevRev = sum(prev,d=>d.revenue);
-  const growth = prevRev? (rev/prevRev)-1 : 0;
+  // recent momentum: last 3 months of the selection vs the 3 before them
+  const b=document.getElementById("brand").value, c=document.getElementById("channel").value;
+  const pick=(from,to)=>rows.filter(r=> (b==="all"||r.brand===b) && (c==="all"||r.channel===c) && r.month>=from && r.month<to);
+  const recent = sum(pick(9,12),d=>d.revenue);
+  const before = sum(pick(6,9),d=>d.revenue);
+  const growth = before? (recent/before)-1 : 0;
 
   const cards = [
-    {label:"Net revenue", value:money(rev), delta:growth, deltaText:(growth>=0?"+":"")+pct(growth)+" vs previous period"},
+    {label:"Net revenue", value:money(rev), delta:growth, deltaText:(growth>=0?"+":"")+pct(growth)+" last 3 months vs prior 3"},
     {label:"Gross margin", value:pct(margin), delta:null, deltaText:"weighted across selection"},
     {label:"Units sold", value:(units/1e3).toFixed(1)+"K", delta:null, deltaText:"cases and packs"},
-    {label:"Return rate", value:pct(retRate), delta:null, deltaText:"of units sold", good:retRate<0.015},
+    {label:"Return rate", value:pct(retRate), delta:null, deltaText:retRate<0.015?"within the 1.5% target":"above the 1.5% target", good:retRate<0.015},
     {label:"On-time delivery", value:pct(otd), delta:null, deltaText:"orders delivered in window", good:otd>0.93},
     {label:"Stock cover", value:cover.toFixed(1)+" days", delta:null, deltaText:"average days of cover", good:cover>21 && cover<45}
   ];
@@ -323,15 +324,15 @@ function renderMargin(data){
 function renderSkus(data){
   const brand=document.getElementById("brand").value;
   const list=skus.filter(s=>brand==="all"||s.brand===brand)
-    .map(s=>({name:s.name,v:s.weight*(0.8+rnd()*0.4)}))
+    .map(s=>({name:s.name,v:s.share}))
     .sort((a,b)=>b.v-a.v).slice(0,8);
-  const max=list[0]?list[0].v:1;
+  const total=list.reduce((t,x)=>t+x.v,0)||1;
   document.getElementById("skuChart").innerHTML=list.map(s=>`
     <div style="margin:9px 0">
       <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
-        <span>${s.name}</span><strong>${(s.v/max*100).toFixed(0)}%</strong>
+        <span>${s.name}</span><strong>${(s.v/total*100).toFixed(1)}%</strong>
       </div>
-      <div class="bar"><span style="width:${(s.v/max*100).toFixed(1)}%"></span></div>
+      <div class="bar"><span style="width:${(s.v/list[0].v*100).toFixed(1)}%"></span></div>
     </div>`).join("");
 }
 
